@@ -62,15 +62,15 @@ def load_poses(calib_fname, poses_fname):
 
         poses.append(np.matmul(Tr_inv, np.matmul(pose, Tr)))
 
-    return poses
+    return poses # pose of velo to world i.e. pose_world_velo
 
 def apply_transform(points, pose):
-    hpoints = np.hstack((points[:, :3], np.ones_like(points[:, :1])))
-    return np.sum(np.expand_dims(hpoints, 2) * pose.T, axis=1)[:,:3]
+    hpoints = np.hstack((points[:, :3], np.ones_like(points[:, :1]))) #(N, xyz1) points in curr velodyne frame, pose = pose_world_velo
+    return np.sum(np.expand_dims(hpoints, 2) * pose.T, axis=1)[:,:3] #same as points in world frame = ((pose_world_currvelodyne @ hpoints_velo.T).T)[:,:3]
 
 def undo_transform(points, pose):
-    hpoints = np.hstack((points[:, :3], np.ones_like(points[:, :1])))
-    return np.sum(np.expand_dims(hpoints, 2) * np.linalg.inv(pose).T, axis=1)[:,:3]
+    hpoints = np.hstack((points[:, :3], np.ones_like(points[:, :1]))) # points in world frame, pose = pose_world_velo
+    return np.sum(np.expand_dims(hpoints, 2) * np.linalg.inv(pose).T, axis=1)[:,:3] #   points in curr velo frame = ((pose_currvelodyne_world @ hpoints_world.T).T)[:,:3]
 
 def aggregate_pcds(data_batch, data_dir, use_ground_label=True):
     # load empty pcd point cloud to aggregate
@@ -93,7 +93,7 @@ def aggregate_pcds(data_batch, data_dir, use_ground_label=True):
         fname = data_batch[t].split('/')[-1].split('.')[0]
         # load the next t scan, apply pose and aggregate
         p_set = np.fromfile(data_batch[t], dtype=np.float32)
-        p_set = p_set.reshape((-1, 4))
+        p_set = p_set.reshape((-1, 4)) #xyzi
         pose_idx = int(fname)
         p_set[:,:3] = apply_transform(p_set[:,:3], poses[pose_idx])
         # aggregate a delimiter and the next scan
@@ -119,13 +119,13 @@ def aggregate_pcds(data_batch, data_dir, use_ground_label=True):
     # get start position of each aggregated pcd
     pcd_parse_idx = np.unique(np.argwhere(ground_label == g_delimiter)[:,0])
 
-    pose_idx = int(fname)
-    points_set[:,:3] = undo_transform(points_set[:,:3], poses[pose_idx])
+    pose_idx = int(fname) # end frame
+    points_set[:,:3] = undo_transform(points_set[:,:3], poses[pose_idx]) # all points in end frame 
     points_set[pcd_parse_idx] = p_delimiter
 
     return points_set, ground_label, pcd_parse_idx
 
-def clusters_hdbscan(points_set, n_clusters=50):
+def clusters_hdbscan(points_set, n_clusters=100):
     clusterer = hdbscan.HDBSCAN(algorithm='best', alpha=1., approx_min_span_tree=True,
                                 gen_min_span_tree=True, leaf_size=100,
                                 metric='euclidean', min_cluster_size=20, min_samples=None
@@ -133,34 +133,34 @@ def clusters_hdbscan(points_set, n_clusters=50):
 
     clusterer.fit(points_set)
 
-    labels = clusterer.labels_.copy()
+    labels = clusterer.labels_.copy() #(N points,)
 
     lbls, counts = np.unique(labels, return_counts=True)
     cluster_info = np.array(list(zip(lbls[1:], counts[1:])))
-    cluster_info = cluster_info[cluster_info[:,1].argsort()]
+    cluster_info = cluster_info[cluster_info[:,1].argsort()] # sort clusters in ascending order of ther counts
 
-    clusters_labels = cluster_info[::-1][:n_clusters, 0]
-    labels[np.in1d(labels, clusters_labels, invert=True)] = -1
+    clusters_labels = cluster_info[::-1][:n_clusters, 0] #descending order -> select top 50 cluster labels with highest counts
+    labels[np.in1d(labels, clusters_labels, invert=True)] = -1 # set rest of the point wise labels to -1
 
-    return labels
+    return labels #(N,)
 
 def clusterize_pcd(points, ground):
     pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(points[:, :3])
+    pcd.points = o3d.utility.Vector3dVector(points[:, :3]) # points in end frame 
 
     # instead of ransac use patchwork
-    inliers = list(np.where(ground == 9)[0])
+    inliers = list(np.where(ground == 9)[0]) # ground point indexes
 
-    pcd_ = pcd.select_by_index(inliers, invert=True)
-    labels_ = np.expand_dims(clusters_hdbscan(np.asarray(pcd_.points)), axis=-1)
+    pcd_ = pcd.select_by_index(inliers, invert=True) # Only cluster non ground points
+    labels_ = np.expand_dims(clusters_hdbscan(np.asarray(pcd_.points)), axis=-1) #(N non ground pts,1)
 
     labels = np.ones((points.shape[0], 1)) * -1
     mask = np.ones(labels.shape[0], dtype=bool)
-    mask[inliers] = False
+    mask[inliers] = False #mask to select non ground pts
 
     labels[mask] = labels_
 
-    return labels
+    return labels #(N points including delimiters, 1) cluster labels
 
 def point_set_to_coord_feats(point_set, labels, resolution, num_points, deterministic=False):
     p_feats = point_set.copy()

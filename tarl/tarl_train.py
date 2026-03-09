@@ -33,6 +33,10 @@ def main(config,weights,checkpoint):
 
     #Load data and model
     data = datasets.data_modules[cfg['data']['dataloader']](cfg)
+
+    loader = data.train_dataloader()
+    for i, sample in enumerate(loader):
+        b=sample
     # model = models.StatNet(cfg)
     if weights is None:
         model = models.TARLTrainer(cfg, data)
@@ -62,7 +66,7 @@ def main(config,weights,checkpoint):
                       )#track_grad_norm=True)
 
     # Train!
-    trainer.fit(model, data)
+    #trainer.fit(model, datamodule=data)
 
 if __name__ == "__main__":
     main()

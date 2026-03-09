@@ -20,14 +20,14 @@ train:
     scan_window: 12
     pre_train: True
     n_gpus: 1
-    num_workers: 8 
+    num_workers: 0 
     max_epoch: 200
     lr: 0.0002
     decay_lr: 1.0e-4
     sample_points: 300
     tau: 0.1
     momentum: 0.999
-    batch_size: 8
+    batch_size: 2
     visualize_attn: False
 
 ##Network

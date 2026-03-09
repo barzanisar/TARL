@@ -85,7 +85,7 @@ class TemporalKITTISet(Dataset):
     def __getitem__(self, index):
         # define "namespace"
         seq_num = self.points_datapath[index][0].split('/')[-3]
-        fname = self.points_datapath[index][0].split('/')[-1].split('.')[0]
+        fname = self.points_datapath[index][0].split('/')[-1].split('.')[0] # start frame
 
         # cluster the aggregated pcd and save the result
         cluster_path = os.path.join(self.data_dir, 'assets', self.augmented_dir, seq_num)
@@ -93,9 +93,9 @@ class TemporalKITTISet(Dataset):
             segments = np.fromfile(os.path.join(cluster_path, fname + '.seg'), dtype=np.float16)
             segments = segments.reshape((-1, 1))
         else:
-            points_set, ground_label, parse_idx = aggregate_pcds(self.points_datapath[index], self.data_dir, self.use_ground_pred)
+            points_set, ground_label, parse_idx = aggregate_pcds(self.points_datapath[index], self.data_dir, self.use_ground_pred) # point_set in end frame
             segments = clusterize_pcd(points_set, ground_label)
-            segments[parse_idx] = -np.inf
+            segments[parse_idx] = -np.inf # set cluster lables for delimiting points to -inf
             assert (segments.max() < np.finfo('float16').max), 'max segment id overflow float16 number'
             if not os.path.isdir(cluster_path):
                 os.makedirs(cluster_path)
@@ -116,9 +116,18 @@ class TemporalKITTISet(Dataset):
         # get the delimiter position and access the next index (an actual point and not -infinite)
         p1 = np.fromfile(self.points_datapath[index][t_frames[0]], dtype=np.float32)
         p1 = p1.reshape((-1, 4))
+
+        ####################### Visualize all in end frame ###############
+        points_set[pcd_parse_idx,:] = 0
+        p_all_in_end_frame = points_set
+        segments[pcd_parse_idx] = -1
+        s_all= segments
+        visualize_pcd_clusters(p_all_in_end_frame, s_all)
+        #####################################################
+
         s1 = segments[pcd_parse_idx[t_frames[0]]+1:pcd_parse_idx[t_frames[0]+1]]
         ps1 = np.concatenate((p1, s1), axis=-1)
-        ps1 = self.transforms(ps1)
+        #ps1 = self.transforms(ps1)
         p1 = ps1[:,:-1]
         s1 = ps1[:,-1][:,np.newaxis]
 
@@ -127,7 +136,7 @@ class TemporalKITTISet(Dataset):
         p2 = p2.reshape((-1, 4))
         s2 = segments[pcd_parse_idx[t_frames[1]]+1:pcd_parse_idx[t_frames[1]+1]]
         ps2 = np.concatenate((p2, s2), axis=-1)
-        ps2 = self.transforms(ps2)
+        #ps2 = self.transforms(ps2)
         p2 = ps2[:,:-1]
         s2 = ps2[:,-1][:,np.newaxis]
 

@@ -1,10 +1,10 @@
-torch==1.9.0
+#torch==1.9.0
 ninja==1.10.2.3
-numpy
+numpy==1.23.4
 #MinkowskiEngine==0.5.4
 click==8.0.4
 pytorch_lightning==1.5.10
-hdbscan==0.8.28
+hdbscan==0.8.33
 open3d==0.13.0
 scipy
 joblib==1.1.1
